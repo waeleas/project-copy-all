@@ -620,17 +620,6 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
           </Field>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {!(form.car_type === "rental" && services.data?.find((s) => s.id === form.service_type_id)?.name === "نقل عاملين") && (
-              <Field label="المدير المسؤول">
-                <Select value={form.manager_id} onValueChange={(v) => set("manager_id", v)}>
-                  <SelectTrigger><SelectValue placeholder="اختر المدير" /></SelectTrigger>
-                  <SelectContent>
-                    {managers.data?.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-            )}
-
             <Field label="نوع الخدمة">
               <Select value={form.service_type_id} onValueChange={(v) => set("service_type_id", v)}>
                 <SelectTrigger><SelectValue placeholder="اختر الخدمة" /></SelectTrigger>
@@ -640,16 +629,29 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
               </Select>
             </Field>
 
-            {services.data?.find((s) => s.id === form.service_type_id)?.name !== "نقل عاملين" && (
-              <Field label="متلقي الخدمة أو فنى (كود ساب)">
-                <SapInput
-                  items={technicians.data}
-                  value={form.technician_id}
-                  onChange={(v) => set("technician_id", v)}
-                  placeholder="اكتب أو اختر رقم الساب"
-                />
-              </Field>
-            )}
+            <div className="space-y-3 sm:col-span-2">
+              {services.data?.find((s) => s.id === form.service_type_id)?.name !== "نقل عاملين" && (
+                <Field label="متلقي الخدمة أو فنى (كود ساب)">
+                  <SapInput
+                    items={technicians.data}
+                    value={form.technician_id}
+                    onChange={(v) => set("technician_id", v)}
+                    placeholder="اكتب أو اختر رقم الساب"
+                  />
+                </Field>
+              )}
+
+              {!(form.car_type === "rental" && services.data?.find((s) => s.id === form.service_type_id)?.name === "نقل عاملين") && (
+                <Field label="المدير المسؤول">
+                  <Select value={form.manager_id} onValueChange={(v) => set("manager_id", v)}>
+                    <SelectTrigger><SelectValue placeholder="اختر المدير" /></SelectTrigger>
+                    <SelectContent>
+                      {managers.data?.map((m) => <SelectItem key={m.id} value={m.id}>{m.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              )}
+            </div>
 
             {form.car_type === "company" ? (
               <Field label="السائق (كود ساب)">

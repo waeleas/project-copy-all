@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Trash2, Loader2, Shield, UserPlus } from "lucide-react";
+import { Plus, Trash2, Loader2, Shield, UserPlus, Pencil, Check, X } from "lucide-react";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { listUsersWithRoles, setUserAdmin, setUserViewer, createUser, deleteUser, updateUserPassword, createUsersForAllDrivers, getAppSettings, updateAppSettings, setUserOverride } from "@/lib/users.functions";
 import { Switch } from "@/components/ui/switch";
@@ -25,6 +25,7 @@ import { BackupButton } from "@/components/backup-button";
 import { RestoreButton } from "@/components/restore-button";
 import { MessagesManager } from "@/components/messages-manager";
 import { TripsPhotosBackup } from "@/components/trips-photos-backup";
+import { SearchableLookup } from "@/components/searchable-lookup";
 
 
 export const Route = createFileRoute("/manage")({
@@ -1298,6 +1299,10 @@ function TechnicianManagersManager() {
   const [mgrId, setMgrId] = useState("");
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTechId, setEditTechId] = useState("");
+  const [editMgrId, setEditMgrId] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
 
   const technicians = useQuery({
     queryKey: ["technicians"],
@@ -1352,8 +1357,35 @@ function TechnicianManagersManager() {
     if (!confirm("هل أنت متأكد من حذف هذا الربط؟")) return;
     const { error } = await supabase.from("technician_managers" as any).delete().eq("id", id);
     if (error) return toast.error(arabicError(error));
+    if (editingId === id) setEditingId(null);
     qc.invalidateQueries({ queryKey: ["technician_managers"] });
     toast.success("تم الحذف");
+  }
+
+  function startEdit(link: any) {
+    setEditingId(link.id);
+    setEditTechId(link.technician_id);
+    setEditMgrId(link.manager_id);
+  }
+
+  async function saveLinkEdit(id: string) {
+    if (!editTechId || !editMgrId) return toast.error("اختر الفني والمدير قبل الحفظ");
+    const duplicate = (links.data ?? []).some((link: any) =>
+      link.id !== id && link.technician_id === editTechId && link.manager_id === editMgrId
+    );
+    if (duplicate) return toast.error("هذا الربط موجود بالفعل");
+    setEditSaving(true);
+    const { error } = await supabase.from("technician_managers" as any)
+      .update({ technician_id: editTechId, manager_id: editMgrId })
+      .eq("id", id);
+    setEditSaving(false);
+    if (error) {
+      if ((error as any).code === "23505") return toast.error("هذا الربط موجود بالفعل");
+      return toast.error("تعذر تعديل الربط: " + arabicError(error));
+    }
+    setEditingId(null);
+    qc.invalidateQueries({ queryKey: ["technician_managers"] });
+    toast.success("تم تعديل الربط");
   }
 
   async function importLinks(rows: any[]) {
@@ -1417,23 +1449,23 @@ function TechnicianManagersManager() {
           عند اختيار فني له مدير واحد فقط هنا، يُملأ المدير تلقائيًا في الطلب الجديد. إذا كان للفني أكثر من مدير تُترك الخانة فارغة للاختيار اليدوي.
         </p>
         <div className="grid gap-2 grid-cols-1 sm:grid-cols-[1fr_1fr_auto]">
-          <UiSelect value={techId} onValueChange={setTechId}>
-            <UiSelectTrigger><UiSelectValue placeholder="اختر الفني / متلقي الخدمة" /></UiSelectTrigger>
-            <UiSelectContent>
-              {(technicians.data ?? []).map((t) => (
-                <UiSelectItem key={t.id} value={t.id}>{t.name}{t.sap_number ? ` — ${t.sap_number}` : ""}</UiSelectItem>
-              ))}
-            </UiSelectContent>
-          </UiSelect>
-          <UiSelect value={mgrId} onValueChange={setMgrId}>
-            <UiSelectTrigger><UiSelectValue placeholder="اختر المدير" /></UiSelectTrigger>
-            <UiSelectContent>
-              {(managers.data ?? []).map((m) => (
-                <UiSelectItem key={m.id} value={m.id}>{m.name}</UiSelectItem>
-              ))}
-            </UiSelectContent>
-          </UiSelect>
-          <Button onClick={addLink} disabled={saving} className="w-full sm:w-auto">
+          <SearchableLookup
+            items={technicians.data}
+            value={techId}
+            onChange={setTechId}
+            placeholder="اكتب اسم الفني أو رقم SAP"
+            ariaLabel="اختر الفني / متلقي الخدمة"
+            disabled={technicians.isLoading}
+          />
+          <SearchableLookup
+            items={managers.data}
+            value={mgrId}
+            onChange={setMgrId}
+            placeholder="اكتب اسم المدير أو رقم SAP"
+            ariaLabel="اختر المدير"
+            disabled={managers.isLoading}
+          />
+          <Button onClick={addLink} disabled={saving || !techId || !mgrId} className="w-full sm:w-auto" aria-label="إضافة الربط">
             {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
           </Button>
         </div>
@@ -1454,15 +1486,51 @@ function TechnicianManagersManager() {
           {links.isLoading && <p className="text-sm text-muted-foreground text-center py-4">جاري التحميل...</p>}
           {filtered.length === 0 && !links.isLoading && <p className="text-sm text-muted-foreground text-center py-4">لا توجد روابط</p>}
           {filtered.map((l: any) => (
-            <div key={l.id} className="flex items-center justify-between bg-muted/50 rounded-md p-2.5 gap-2">
-              <div className="text-sm min-w-0">
-                <span className="font-medium">{techName(l.technician_id)}</span>
-                <span className="text-muted-foreground"> ← </span>
-                <span>{mgrName(l.manager_id)}</span>
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => removeLink(l.id)}>
-                <Trash2 className="size-4 text-destructive" />
-              </Button>
+            <div key={l.id} className="bg-muted/50 rounded-md p-2.5">
+              {editingId === l.id ? (
+                <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <SearchableLookup
+                      items={technicians.data}
+                      value={editTechId}
+                      onChange={setEditTechId}
+                      placeholder="اكتب اسم الفني أو رقم SAP"
+                      ariaLabel={`تعديل فني الربط ${techName(l.technician_id)}`}
+                    />
+                    <SearchableLookup
+                      items={managers.data}
+                      value={editMgrId}
+                      onChange={setEditMgrId}
+                      placeholder="اكتب اسم المدير أو رقم SAP"
+                      ariaLabel={`تعديل مدير الربط ${mgrName(l.manager_id)}`}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => saveLinkEdit(l.id)} disabled={editSaving || !editTechId || !editMgrId} className="gap-1">
+                      {editSaving ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} حفظ التعديل
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setEditingId(null)} disabled={editSaving} className="gap-1">
+                      <X className="size-4" /> إلغاء
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-sm min-w-0">
+                    <span className="font-medium">{techName(l.technician_id)}</span>
+                    <span className="text-muted-foreground"> ← </span>
+                    <span>{mgrName(l.manager_id)}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button size="sm" variant="ghost" onClick={() => startEdit(l)} aria-label={`تعديل الربط ${techName(l.technician_id)} مع ${mgrName(l.manager_id)}`}>
+                      <Pencil className="size-4 text-primary" />
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => removeLink(l.id)} aria-label={`حذف الربط ${techName(l.technician_id)} مع ${mgrName(l.manager_id)}`}>
+                      <Trash2 className="size-4 text-destructive" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

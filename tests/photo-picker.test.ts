@@ -56,6 +56,8 @@ describe("photo picker lifecycle", () => {
       openPhotoPicker(f => files.push(f), "image/*");
       expect(current().clicks).toBe(1);
       current().dispatchEvent(new Event("cancel"));
+      expect(current().removed).toBe(false);
+      for (const fn of [...tasks.values()]) fn();
       expect(current().removed).toBe(true);
       expect(tasks.size).toBe(0);
     }
@@ -67,7 +69,19 @@ describe("photo picker lifecycle", () => {
     openPhotoPicker(f => { selected = f; });
     current().dispatchEvent(new Event("change"));
     expect(selected.name).toBe("existing.jpg");
+    for (const fn of [...tasks.values()]) fn();
+    expect(selected.name).toBe("existing.jpg");
     expect(tasks.size).toBe(0);
+  });
+  test("file arriving after a spurious cancel is still delivered", () => {
+    const files: File[] = [];
+    openPhotoPicker(f => files.push(f));
+    current().dispatchEvent(new Event("cancel"));
+    const photo = new File(["late"], "late.jpg");
+    current().files = [photo];
+    current().dispatchEvent(new Event("change"));
+    expect(files).toEqual([photo]);
+    expect(current().removed).toBe(true);
   });
   test.each(["focus", "pageshow", "visibilitychange"])("return via %s without change cleans the cancelled session", event => {
     openPhotoPicker(() => { throw new Error("Cancellation delivered a file"); });

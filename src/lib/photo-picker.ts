@@ -17,7 +17,7 @@ export function openPhotoPicker(onFile: (file: File) => void, accept?: string): 
     clearInterval(interval);
     clearTimeout(returnTimer);
     input.removeEventListener("change", changed);
-    input.removeEventListener("cancel", cleanup);
+    input.removeEventListener("cancel", changed);
     document.removeEventListener("visibilitychange", returned);
     window.removeEventListener("focus", returned);
     window.removeEventListener("pageshow", returned);
@@ -32,14 +32,18 @@ export function openPhotoPicker(onFile: (file: File) => void, accept?: string): 
     onFile(file);
   }
 
+  // Some Android WebViews fire cancel or an empty change, then fill files later.
+  // Never end the session on those signals; wait the grace window instead.
   function changed() {
-    check();
-    // An empty change is cancellation, not removal of the previous photo.
-    cleanup();
+    settle();
   }
 
   function returned() {
     if (!active || document.visibilityState === "hidden") return;
+    settle();
+  }
+
+  function settle() {
     check();
     if (!active) return;
     clearTimeout(returnTimer);
@@ -52,7 +56,7 @@ export function openPhotoPicker(onFile: (file: File) => void, accept?: string): 
   }
 
   input.addEventListener("change", changed);
-  input.addEventListener("cancel", cleanup);
+  input.addEventListener("cancel", changed);
   document.addEventListener("visibilitychange", returned);
   window.addEventListener("focus", returned);
   window.addEventListener("pageshow", returned);

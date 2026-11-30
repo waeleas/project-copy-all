@@ -11,7 +11,7 @@
 
 - Keep SAP operation-text formatting in a pure shared helper with regression tests so export normalization can be verified without accessing real trip data.
 - Keep photo compression settings and recoverable-error retries in a browser-safe tested helper; uploads reuse a unique object path with upsert so lost responses never create duplicate originals, and HEIC conversion is dynamically imported only after native decoding fails.
-- Open photo pickers through the shared lifecycle helper with a fresh native input per user gesture; cancellation and stale callbacks must never clear a previously selected photo or block reopening.
+- Open photo pickers through the shared lifecycle helper with a fresh native input per user gesture; cancel or empty change only starts a grace window (Android WebView delivers files late), and stale callbacks never clear a selected photo or block reopening.
 - Keep photo retention rules in a pure tested helper; cleanup must authenticate an admin or server-only schedule secret and protect objects referenced by recent requests before deleting through Storage API.
 - Route user-facing failures through the browser-safe shared error classifier; classify using known codes/status/messages and keep unknown causes explicit, so provider diagnostics never leak through translation fragments.
 - Return classified Arabic failures as plain results from public username lookup, preserving provider codes/status before classification, because production can redact thrown errors.

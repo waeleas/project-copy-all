@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Loader2, Download, Car as CarIcon, User as UserIcon, GitCompare } from "lucide-react";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useIsViewer } from "@/hooks/use-is-viewer";
@@ -14,7 +15,8 @@ import { toast } from "sonner";
 import { getCarKmReport, getDriverKmReport, getCarDriverComparisonReport } from "@/lib/reports.functions";
 import { exportToXlsx } from "@/components/data-toolbar";
 import { arabicError } from "@/lib/errors";
-import { currentMonthRange } from "@/lib/trip-list-loading";
+import { currentMonthRange, loadAllTripPages } from "@/lib/trip-list-loading";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/reports")({
   head: () => ({ meta: [
@@ -54,6 +56,7 @@ function ReportsPage() {
   const [range, setRange] = useState<{ from: string | null; to: string | null }>({ from: null, to: null });
   const [datesReady, setDatesReady] = useState(false);
   const [tab, setTab] = useState("cars");
+  const [serviceId, setServiceId] = useState("all");
   useEffect(() => {
     const month = currentMonthRange();
     setFrom(month.from);
@@ -73,12 +76,24 @@ function ReportsPage() {
   const driversFn = useServerFn(getDriverKmReport);
   const compareFn = useServerFn(getCarDriverComparisonReport);
 
-  const cars = useQuery({
-    queryKey: ["report", "cars", range.from, range.to],
+  const services = useQuery({
+    queryKey: ["report", "service-types"],
     enabled: datesReady && (isAdmin || isViewer) && tab === "cars",
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
-    queryFn: () => carsFn({ data: localRange(range) }),
+    queryFn: () => loadAllTripPages(async (from, to) => {
+      const { data, error } = await supabase.from("service_types").select("id, name").order("id").range(from, to);
+      if (error) throw error;
+      return data ?? [];
+    }),
+  });
+
+  const cars = useQuery({
+    queryKey: ["report", "cars", range.from, range.to, serviceId],
+    enabled: datesReady && (isAdmin || isViewer) && tab === "cars",
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+    queryFn: () => carsFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId } }),
   });
   const drivers = useQuery({
     queryKey: ["report", "drivers", range.from, range.to],
@@ -119,7 +134,8 @@ function ReportsPage() {
         (r.car_plate ?? "").toLowerCase().includes(s) ||
         (r.car_code ?? "").toLowerCase().includes(s) ||
         (r.car_description ?? "").toLowerCase().includes(s) ||
-        (r.governorates ?? "").toLowerCase().includes(s),
+        (r.governorates ?? "").toLowerCase().includes(s) ||
+        (r.service_names ?? "").toLowerCase().includes(s),
     );
   }, [cars.data, q]);
 
@@ -150,7 +166,7 @@ function ReportsPage() {
     );
   }, [compare.data, q]);
 
-  const totalCarsKm = (cars.data ?? []).reduce((s: number, r: any) => s + r.total_km, 0);
+  const totalCarsKm = carsFiltered.reduce((s: number, r: any) => s + r.total_km, 0);
   const totalDriversKm = (drivers.data ?? []).reduce((s: number, r: any) => s + r.total_km, 0);
 
   // إجماليات تبويب المقارنة تُحسب من نفس صفوف المقارنة حتى تتطابق مع التفصيل لكل سيارة
@@ -193,6 +209,24 @@ function ReportsPage() {
       </div>
 
 
+      {tab === "cars" && (
+        <div className="space-y-1">
+          <label className="text-xs text-muted-foreground" htmlFor="car-report-service">نوع الخدمة</label>
+          <Select value={serviceId} onValueChange={setServiceId}>
+            <SelectTrigger id="car-report-service" className="w-full sm:w-64" aria-label="نوع الخدمة">
+              <SelectValue placeholder="كل الخدمات" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">كل الخدمات</SelectItem>
+              {(services.data ?? []).map((service) => (
+                <SelectItem key={service.id} value={service.id}>{service.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {services.error && <p role="alert" className="text-sm text-destructive">تعذر تحميل أنواع الخدمة: {arabicError(services.error)}</p>}
+        </div>
+      )}
+
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="cars"><CarIcon className="size-4 ml-1" /> السيارات</TabsTrigger>
@@ -209,6 +243,7 @@ function ReportsPage() {
               <Button
                 size="sm"
                 variant="outline"
+                disabled={cars.isFetching || !!cars.error}
                 onClick={() =>
                   exportToXlsx(
                     "car-km-report",
@@ -217,6 +252,7 @@ function ReportsPage() {
                       "كود السيارة": r.car_code ?? "",
                       "الوصف": r.car_description ?? "",
                       "النوع": r.car_type === "rental" ? "إيجار" : "شركة",
+                      "نوع الخدمة": r.service_names ?? "",
                       "المحافظة": r.governorates ?? "",
                       "عدد الرحلات": r.trips_count,
                       "أول العداد": Math.round(r.min_start ?? 0),
@@ -243,6 +279,7 @@ function ReportsPage() {
                         <th className="p-2">الكود</th>
                         <th className="p-2">الوصف</th>
                         <th className="p-2">النوع</th>
+                        <th className="p-2">نوع الخدمة</th>
                         <th className="p-2">المحافظة</th>
                         <th className="p-2">الرحلات</th>
                         <th className="p-2">أول العداد</th>
@@ -258,6 +295,7 @@ function ReportsPage() {
                           <td className="p-2">{r.car_code ?? "-"}</td>
                           <td className="p-2">{r.car_description ?? "-"}</td>
                           <td className="p-2">{r.car_type === "rental" ? "إيجار" : "شركة"}</td>
+                          <td className="p-2">{r.service_names || "-"}</td>
                           <td className="p-2">{r.governorates ?? "-"}</td>
                           <td className="p-2">{r.trips_count}</td>
                           <td className="p-2">{r.trips_count > 0 ? fmt(r.min_start) : "-"}</td>
@@ -267,7 +305,7 @@ function ReportsPage() {
                         </tr>
                       ))}
                       {carsFiltered.length === 0 && (
-                        <tr><td colSpan={10} className="text-center p-4 text-muted-foreground">لا توجد بيانات</td></tr>
+                        <tr><td colSpan={11} className="text-center p-4 text-muted-foreground">لا توجد بيانات</td></tr>
                       )}
 
                     </tbody>

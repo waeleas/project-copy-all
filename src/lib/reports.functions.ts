@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { comparisonOdometers } from "@/lib/comparison-odometer";
+import { carReportServices } from "@/lib/car-report-services";
 
 async function ensureAdminOrViewer(supabase: any, userId: string) {
   const { data } = await supabase
@@ -29,14 +30,16 @@ type TripRow = {
   status: string | null;
   governorate_id: string | null;
   governorate_name: string | null;
+  service_type?: { name: string } | null;
 };
 
-export type ReportRange = { from?: string | null; to?: string | null };
+export type ReportRange = { from?: string | null; to?: string | null; serviceId?: string | null };
 
 function parseRange(input: any): ReportRange {
   const from = input?.from ? String(input.from) : null;
   const to = input?.to ? String(input.to) : null;
-  return { from, to };
+  const serviceId = input?.serviceId ? String(input.serviceId) : null;
+  return { from, to, serviceId };
 }
 
 async function fetchAllCompletedTrips(supabase: any, range: ReportRange): Promise<TripRow[]> {
@@ -48,9 +51,10 @@ async function fetchAllCompletedTrips(supabase: any, range: ReportRange): Promis
     let q = supabase
       .from("trips")
       .select(
-        "id, car_plate, car_code, car_description, car_type, driver_id, driver_name_rental, driver_name, driver_sap, created_by_name, start_odometer, end_odometer, start_at, end_at, status, governorate_id, governorate_name",
+        "id, car_plate, car_code, car_description, car_type, driver_id, driver_name_rental, driver_name, driver_sap, created_by_name, start_odometer, end_odometer, start_at, end_at, status, governorate_id, governorate_name, service_type:service_types(name)",
       )
       .not("end_odometer", "is", null);
+    if (range.serviceId) q = q.eq("service_type_id", range.serviceId);
     if (range.from) q = q.gte("start_at", range.from.includes("T") ? range.from : `${range.from}T00:00:00.000Z`);
     if (range.to) q = q.lte("start_at", range.to.includes("T") ? range.to : `${range.to}T23:59:59.999Z`);
     const { data, error } = await q.order("start_at", { ascending: true }).order("id", { ascending: true }).range(from, from + PAGE - 1);
@@ -69,6 +73,7 @@ export const getCarKmReport = createServerFn({ method: "GET" })
   .handler(async ({ context, data }) => {
     await ensureAdminOrViewer(context.supabase, context.userId);
     const trips = await fetchAllCompletedTrips(context.supabase, data);
+    const services = carReportServices(trips);
     const { data: carsData } = await context.supabase.from("cars").select("plate, code, description, type");
     const carByPlate = new Map<string, any>();
     (carsData ?? []).forEach((c: any) => carByPlate.set(String(c.plate ?? "").trim(), c));
@@ -127,7 +132,7 @@ export const getCarKmReport = createServerFn({ method: "GET" })
     }
 
     // إدراج كل السيارات الموجودة في قاعدة البيانات حتى لو لم تعمل أي رحلة
-    for (const c of carsData ?? []) {
+    for (const c of data.serviceId ? [] : carsData ?? []) {
       const plate = String(c.plate ?? "").trim();
       if (!plate || map.has(plate)) continue;
       map.set(plate, {
@@ -148,6 +153,7 @@ export const getCarKmReport = createServerFn({ method: "GET" })
     return Array.from(map.values())
       .map((r) => ({
         ...r,
+        service_names: services.get(r.car_plate) ?? "",
         min_start: r.min_start === Number.POSITIVE_INFINITY ? 0 : r.min_start,
         span_km: r.max_end - (r.min_start === Number.POSITIVE_INFINITY ? 0 : r.min_start),
         governorates: Array.from(r.governorates).join("، "),
@@ -241,9 +247,9 @@ export const getDriverKmReport = createServerFn({ method: "GET" })
       let name = "";
       let sap: string | null = null;
       if (t.driver_id && driverById.has(t.driver_id)) {
-        const d = driverById.get(t.driver_id)!;
-        name = d.name;
-        sap = d.sap;
+        const d = driverById.get(t.driver_id);
+        name = d?.name ?? "";
+        sap = d?.sap ?? null;
       } else if (t.driver_name) {
         name = t.driver_name;
         sap = t.driver_sap ?? null;
@@ -342,7 +348,7 @@ export const getCarDriverComparisonReport = createServerFn({ method: "GET" })
       const dist = end > start ? end - start : 0;
 
       let driverName = "";
-      if (t.driver_id && driverById.has(t.driver_id)) driverName = driverById.get(t.driver_id)!;
+      if (t.driver_id && driverById.has(t.driver_id)) driverName = driverById.get(t.driver_id) ?? "";
       else if (t.driver_name) driverName = t.driver_name;
       else if (t.driver_name_rental) driverName = t.driver_name_rental;
       else if (t.created_by_name) driverName = t.created_by_name;

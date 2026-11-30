@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { comparisonOdometers } from "@/lib/comparison-odometer";
 import { carReportServices } from "@/lib/car-report-services";
+import { blockedCarPlates } from "@/lib/car-report-blocked";
 
 async function ensureAdminOrViewer(supabase: any, userId: string) {
   const { data } = await supabase
@@ -74,9 +75,10 @@ export const getCarKmReport = createServerFn({ method: "GET" })
     await ensureAdminOrViewer(context.supabase, context.userId);
     const trips = await fetchAllCompletedTrips(context.supabase, data);
     const services = carReportServices(trips);
-    const { data: carsData } = await context.supabase.from("cars").select("plate, code, description, type");
+    const { data: carsData } = await context.supabase.from("cars").select("plate, code, description, type, blocked");
     const carByPlate = new Map<string, any>();
     (carsData ?? []).forEach((c: any) => carByPlate.set(String(c.plate ?? "").trim(), c));
+    const blockedPlates = blockedCarPlates(carsData ?? []);
 
 
     const map = new Map<
@@ -99,6 +101,7 @@ export const getCarKmReport = createServerFn({ method: "GET" })
     for (const t of trips) {
       const plate = (t.car_plate ?? "").trim();
       if (!plate) continue;
+      if (blockedPlates.has(plate)) continue;
       const start = Number(t.start_odometer ?? 0);
       const end = Number(t.end_odometer ?? 0);
       const dist = end > start ? end - start : 0;
@@ -134,7 +137,7 @@ export const getCarKmReport = createServerFn({ method: "GET" })
     // إدراج كل السيارات الموجودة في قاعدة البيانات حتى لو لم تعمل أي رحلة
     for (const c of data.serviceId ? [] : carsData ?? []) {
       const plate = String(c.plate ?? "").trim();
-      if (!plate || map.has(plate)) continue;
+      if (!plate || map.has(plate) || blockedPlates.has(plate)) continue;
       map.set(plate, {
         car_plate: plate,
         car_code: c.code ?? null,

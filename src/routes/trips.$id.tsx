@@ -3,7 +3,7 @@ import { arabicError } from "@/lib/errors";
 import { exceedsTripDistanceLimit } from "@/lib/trip-distance";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useRef, useId, type FormEvent, type ReactNode } from "react";
+import { useState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignedPhotoUrl, uploadOdometerPhoto } from "@/lib/storage";
 import { AppShell } from "@/components/app-shell";
@@ -23,6 +23,7 @@ import { useIsAdmin } from "@/hooks/use-is-admin";
 import { useIsViewer } from "@/hooks/use-is-viewer";
 import { useAuth } from "@/hooks/use-auth";
 import { PhotoInput, SapCombobox } from "./trips.new";
+import { openPhotoPicker } from "@/lib/photo-picker";
 import { BarcodeScanner } from "@/components/barcode-scanner";
 import { useServerFn } from "@tanstack/react-start";
 import { listUsersWithRoles } from "@/lib/users.functions";
@@ -987,8 +988,8 @@ function PhotoAdminControls({
   const [busy, setBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
   const [pickError, setPickError] = useState("");
-  const fileRef = useRef<HTMLInputElement | null>(null);
-  const pickerId = `ph-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}-photo`;
+  const pickerCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => pickerCleanupRef.current?.(), []);
 
   async function download() {
     if (!signedUrl) return;
@@ -1067,23 +1068,11 @@ function PhotoAdminControls({
           size="sm"
           variant="outline"
           disabled={busy}
-          onClick={() => { const el = fileRef.current; if (!el) return; try { el.value = ""; } catch { /* تجاهل */ } el.click(); }}
+          onClick={() => { pickerCleanupRef.current?.(); pickerCleanupRef.current = openPhotoPicker((f) => onFile(f), "image/*,.heic,.heif"); }}
         >
           <Pencil className="size-4" />
           {busy ? (uploadStatus || "جاري الرفع...") : (signedUrl ? "تغيير الصورة" : "رفع صورة")}
         </Button>
-      )}
-      {canChange && (
-        <input
-          id={pickerId}
-          ref={fileRef}
-          type="file"
-          accept="image/*,.heic,.heif"
-          className="absolute size-px opacity-0 -z-10 overflow-hidden"
-          tabIndex={-1}
-          disabled={busy}
-          onChange={(e) => onFile(e.target.files?.[0] ?? null)}
-        />
       )}
 
       {pickError && <div className="basis-full text-xs text-destructive bg-destructive/10 rounded-md px-2 py-1">{pickError}</div>}

@@ -96,18 +96,18 @@ function ReportsPage() {
     queryFn: () => carsFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId } }),
   });
   const drivers = useQuery({
-    queryKey: ["report", "drivers", range.from, range.to],
+    queryKey: ["report", "drivers", range.from, range.to, serviceId],
     enabled: datesReady && (isAdmin || isViewer) && tab === "drivers",
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
-    queryFn: () => driversFn({ data: localRange(range) }),
+    queryFn: () => driversFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId } }),
   });
   const compare = useQuery({
-    queryKey: ["report", "compare", range.from, range.to],
+    queryKey: ["report", "compare", range.from, range.to, serviceId],
     enabled: datesReady && (isAdmin || isViewer) && tab === "compare",
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
-    queryFn: () => compareFn({ data: localRange(range) }),
+    queryFn: () => compareFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId } }),
   });
 
   function applyRange() {
@@ -147,7 +147,8 @@ function ReportsPage() {
       (r: any) =>
         (r.driver_name ?? "").toLowerCase().includes(s) ||
         (r.sap_number ?? "").toLowerCase().includes(s) ||
-        (r.governorates ?? "").toLowerCase().includes(s),
+        (r.governorates ?? "").toLowerCase().includes(s) ||
+        (r.service_names ?? "").toLowerCase().includes(s),
     );
   }, [drivers.data, q]);
 
@@ -162,6 +163,7 @@ function ReportsPage() {
         (r.car_description ?? "").toLowerCase().includes(s) ||
         (r.governorates ?? "").toLowerCase().includes(s) ||
         (r.top_driver ?? "").toLowerCase().includes(s) ||
+        (r.service_names ?? "").toLowerCase().includes(s) ||
         (r.driver_breakdown ?? []).some((d: any) => (d.name ?? "").toLowerCase().includes(s)),
     );
   }, [compare.data, q]);
@@ -209,7 +211,7 @@ function ReportsPage() {
       </div>
 
 
-      {tab === "cars" && (
+      {(
         <div className="space-y-1">
           <label className="text-xs text-muted-foreground" htmlFor="car-report-service">نوع الخدمة</label>
           <Select value={serviceId} onValueChange={setServiceId}>
@@ -332,6 +334,7 @@ function ReportsPage() {
                       "اسم السائق": r.driver_name,
                       "رقم الساب": r.sap_number ?? "",
                       "المحافظة": r.governorates ?? "",
+                      "نوع الخدمة": r.service_names ?? "",
                       "عدد الأيام": r.days_count ?? 0,
                       "عدد الرحلات": r.trips_count,
                       "عدد المسارات الإضافية": r.segments_count ?? 0,
@@ -354,6 +357,7 @@ function ReportsPage() {
                         <th className="p-2">السائق</th>
                         <th className="p-2">رقم الساب</th>
                         <th className="p-2">المحافظة</th>
+                        <th className="p-2">نوع الخدمة</th>
                         <th className="p-2">الأيام</th>
                         <th className="p-2">الرحلات</th>
                         <th className="p-2">المسارات الإضافية</th>
@@ -366,6 +370,7 @@ function ReportsPage() {
                           <td className="p-2 font-semibold">{r.driver_name}</td>
                           <td className="p-2">{r.sap_number ?? "-"}</td>
                           <td className="p-2">{r.governorates ?? "-"}</td>
+                          <td className="p-2">{r.service_names || "-"}</td>
                           <td className="p-2">{r.days_count ?? 0}</td>
                           <td className="p-2">{r.trips_count}</td>
                           <td className="p-2">{r.segments_count ?? 0}</td>
@@ -373,7 +378,7 @@ function ReportsPage() {
                         </tr>
                       ))}
                       {driversFiltered.length === 0 && (
-                        <tr><td colSpan={7} className="text-center p-4 text-muted-foreground">لا توجد بيانات</td></tr>
+                        <tr><td colSpan={8} className="text-center p-4 text-muted-foreground">لا توجد بيانات</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -430,6 +435,7 @@ function ReportsPage() {
                       "كود السيارة": r.car_code ?? "",
                       "الوصف": r.car_description ?? "",
                       "المحافظة": r.governorates ?? "",
+                      "نوع الخدمة": r.service_names ?? "",
                       "عدد الرحلات": r.trips_count,
                       "أول عداد": Math.round(r.min_start ?? 0),
                       "آخر عداد": Math.round(r.max_end ?? 0),
@@ -465,6 +471,7 @@ function ReportsPage() {
                         <th className="p-2">الكود</th>
                         <th className="p-2">الوصف</th>
                         <th className="p-2">المحافظة</th>
+                        <th className="p-2">نوع الخدمة</th>
                         <th className="p-2">الرحلات</th>
                         <th className="p-2">أول عداد</th>
                         <th className="p-2">آخر عداد</th>
@@ -484,6 +491,7 @@ function ReportsPage() {
                           <td className="p-2">{r.car_code ?? "-"}</td>
                           <td className="p-2">{r.car_description ?? "-"}</td>
                           <td className="p-2">{r.governorates ?? "-"}</td>
+                          <td className="p-2">{r.service_names || "-"}</td>
                           <td className="p-2">{r.trips_count}</td>
                           <td className="p-2">{fmt(r.min_start ?? 0)}</td>
                           <td className="p-2">{fmt(r.max_end ?? 0)}</td>

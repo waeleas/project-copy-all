@@ -243,6 +243,7 @@ export const getDriverKmReport = createServerFn({ method: "GET" })
         last_at: string | null;
         governorates: Set<string>;
         days: Set<string>;
+        services: Set<string>;
       }
     >();
 
@@ -272,9 +273,11 @@ export const getDriverKmReport = createServerFn({ method: "GET" })
       const key = `${name}::${sap ?? ""}`;
       const dayKey = t.start_at ? t.start_at.slice(0, 10) : null;
       const segCount = segmentCounts.get(t.id) ?? 0;
+      const serviceName = t.service_type?.name?.trim() || "غير محدد";
       const prev = map.get(key);
       if (!prev) {
         map.set(key, {
+          services: new Set([serviceName]),
           driver_name: name,
           sap_number: sap,
           trips_count: 1,
@@ -293,11 +296,12 @@ export const getDriverKmReport = createServerFn({ method: "GET" })
         if (t.end_at && (!prev.last_at || t.end_at > prev.last_at)) prev.last_at = t.end_at;
         if (t.governorate_name) prev.governorates.add(t.governorate_name);
         if (dayKey) prev.days.add(dayKey);
+        prev.services.add(serviceName);
       }
     }
 
     return Array.from(map.values())
-      .map((r) => ({ ...r, governorates: Array.from(r.governorates).join("، "), days_count: r.days.size }))
+      .map(({ services, ...r }) => ({ ...r, service_names: [...services].sort().join("، "), governorates: Array.from(r.governorates).join("، "), days_count: r.days.size }))
       .sort((a, b) => b.total_km - a.total_km);
   });
 
@@ -308,6 +312,7 @@ export const getCarDriverComparisonReport = createServerFn({ method: "GET" })
     await ensureAdminOrViewer(context.supabase, context.userId);
     const trips = await fetchAllCompletedTrips(context.supabase, data);
     const odometers = comparisonOdometers(trips, data);
+    const services = carReportServices(trips);
 
     const { data: carsData } = await context.supabase.from("cars").select("plate, code, description, type");
     const carByPlate = new Map<string, any>();
@@ -419,6 +424,7 @@ export const getCarDriverComparisonReport = createServerFn({ method: "GET" })
         const spanKm = Math.max(0, maxEnd - minStart);
         return {
           ...r,
+          service_names: services.get(r.car_plate) ?? "",
           min_start: minStart,
           max_end: maxEnd,
           car_span_km: spanKm,

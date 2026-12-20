@@ -6,16 +6,16 @@
    accents from Apple's increased-contrast set and a darker light muted text so every pairing clears 4.5:1. */
 @layer base {
   :root {
-    --background: 242 242 247;
+    --background: 255 255 255;
     --foreground: 0 0 0;
     --card: 255 255 255;
     --card-foreground: 0 0 0;
-    --primary: 0 64 221;
+    --primary: 37 99 235;
     --primary-foreground: 255 255 255;
     --secondary: 229 229 234;
     --secondary-foreground: 0 0 0;
-    --muted: 229 229 234;
-    --muted-foreground: 92 92 97;
+    --muted: 236 239 244;
+    --muted-foreground: 82 91 107;
     --destructive: 215 0 21;
     --destructive-foreground: 255 255 255;
     --border: 231 231 232;

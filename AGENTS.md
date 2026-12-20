@@ -26,3 +26,4 @@
 - Management lookup exports read all stably ordered database pages on demand rather than exporting cached dropdown data, so cached or API-limited lists cannot truncate the file.
 
 - Car reports filter trips by managed service ID before aggregation and derive distinct service names through a tested browser-safe helper, so totals and Excel reflect the selected service and period.
+- The phone app under expo/ only displays the published web program in a page viewer (address and same-site rule in the tested expo/lib/site.ts); keep every screen, rule and data read in the web app so both stay identical, and bridge browser downloads to the phone's share sheet.

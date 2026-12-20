@@ -1,17 +1,25 @@
 {
   "expo": {
-    "name": "Project Echo",
+    "name": "تتبع الرحلات",
     "slug": "p94c74cd2d3e64aba8a822eb714d5aab7",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "scheme": "p94c74cd2d3e64aba8a822eb714d5aab7",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
-      "bundleIdentifier": "app.projectecho.t78d93"
+      "bundleIdentifier": "app.projectecho.t78d93",
+      "infoPlist": {
+        "NSCameraUsageDescription": "يستخدم التطبيق الكاميرا لتصوير عداد السيارة عند بداية الرحلة ونهايتها ولقراءة الباركود.",
+        "NSPhotoLibraryUsageDescription": "يستخدم التطبيق الصور لاختيار صورة عداد السيارة وإرفاقها بطلب الرحلة."
+      }
     },
     "web": {
       "bundler": "metro",
@@ -24,10 +32,14 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-sharing"
     ],
     "android": {
-      "package": "app.projectecho.t78d93"
+      "package": "app.projectecho.t78d93",
+      "permissions": [
+        "android.permission.CAMERA"
+      ]
     }
   }
 }

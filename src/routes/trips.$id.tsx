@@ -3,7 +3,7 @@ import { arabicError } from "@/lib/errors";
 import { exceedsTripDistanceLimit } from "@/lib/trip-distance";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, type FormEvent, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getSignedPhotoUrl, uploadOdometerPhoto } from "@/lib/storage";
 import { AppShell } from "@/components/app-shell";
@@ -28,6 +28,7 @@ import { BarcodeScanner } from "@/components/barcode-scanner";
 import { useServerFn } from "@tanstack/react-start";
 import { listUsersWithRoles } from "@/lib/users.functions";
 import { toEnglishDigits, toOdometerInput } from "@/lib/utils";
+import { SearchableLookup } from "@/components/searchable-lookup";
 
 export const Route = createFileRoute("/trips/$id")({
   head: () => ({ meta: [
@@ -476,6 +477,10 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
     queryFn: () => listUsers(),
     enabled: open && isAdmin,
   });
+  const creatorItems = useMemo(
+    () => (usersQuery.data ?? []).map((u: any) => ({ id: u.id as string, name: (u.display_name ?? u.username ?? u.email ?? "") as string, sap_number: (u.username ?? null) as string | null })),
+    [usersQuery.data],
+  );
 
   const [form, setForm] = useState({
     car_type: trip.car_type ?? "company",
@@ -739,16 +744,14 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
 
             {isAdmin && (
               <Field label="صاحب الطلب (المستخدم)">
-                <Select value={form.created_by} onValueChange={(v) => set("created_by", v)}>
-                  <SelectTrigger><SelectValue placeholder="اختر المستخدم" /></SelectTrigger>
-                  <SelectContent>
-                    {usersQuery.data?.map((u: any) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {(u.display_name ?? u.username ?? u.email) + (u.username ? ` (${u.username})` : "")}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <SearchableLookup
+                  items={creatorItems}
+                  value={form.created_by}
+                  onChange={(v) => set("created_by", v)}
+                  placeholder="اكتب الاسم أو رقم الساب"
+                  ariaLabel="صاحب الطلب (المستخدم)"
+                  disabled={usersQuery.isLoading}
+                />
               </Field>
             )}
           </div>

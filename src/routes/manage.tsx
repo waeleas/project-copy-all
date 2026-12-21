@@ -55,7 +55,8 @@ function Manage() {
     }
   }, [loading, isAdmin, navigate]);
 
-  if (loading || !isAdmin) {
+  // لا نخفي المحتوى أثناء إعادة التحقق عند العودة للنافذة حتى لا يُمسح ما كُتب
+  if (!isAdmin) {
     return <div className="text-center py-12"><Loader2 className="size-8 mx-auto animate-spin text-primary" /></div>;
   }
 
@@ -1295,8 +1296,8 @@ function LookupManager({ table, title, withSap, withCode, withCostCenter, withPm
 /** ربط كل فني (متلقي خدمة) بالمديرين المسؤولين عنه — تُستخدم في تعبئة المدير تلقائيًا عند إنشاء الطلب. */
 function TechnicianManagersManager() {
   const qc = useQueryClient();
-  const [techId, setTechId] = useState("");
-  const [mgrId, setMgrId] = useState("");
+  const [techId, setTechId] = usePersistedState("tech_managers.tech_id", "");
+  const [mgrId, setMgrId] = usePersistedState("tech_managers.mgr_id", "");
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);

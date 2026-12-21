@@ -57,11 +57,14 @@ function ReportsPage() {
   const [datesReady, setDatesReady] = useState(false);
   const [tab, setTab] = useState("cars");
   const [serviceId, setServiceId] = useState("all");
+  const [carType, setCarType] = useState("all");
+  const [timeZone, setTimeZone] = useState<string | null>(null);
   useEffect(() => {
     const month = currentMonthRange();
     setFrom(month.from);
     setTo(month.to);
     setRange(month);
+    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone ?? null);
     setDatesReady(true);
   }, []);
 
@@ -78,7 +81,7 @@ function ReportsPage() {
 
   const services = useQuery({
     queryKey: ["report", "service-types"],
-    enabled: datesReady && (isAdmin || isViewer) && tab === "cars",
+    enabled: datesReady && (isAdmin || isViewer),
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
     queryFn: () => loadAllTripPages(async (from, to) => {
@@ -89,25 +92,25 @@ function ReportsPage() {
   });
 
   const cars = useQuery({
-    queryKey: ["report", "cars", range.from, range.to, serviceId],
+    queryKey: ["report", "cars", range.from, range.to, serviceId, carType, timeZone],
     enabled: datesReady && (isAdmin || isViewer) && tab === "cars",
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
-    queryFn: () => carsFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId } }),
+    queryFn: () => carsFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId, carType: carType as "all" | "company" | "rental", timeZone } }),
   });
   const drivers = useQuery({
-    queryKey: ["report", "drivers", range.from, range.to, serviceId],
+    queryKey: ["report", "drivers", range.from, range.to, serviceId, carType, timeZone],
     enabled: datesReady && (isAdmin || isViewer) && tab === "drivers",
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
-    queryFn: () => driversFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId } }),
+    queryFn: () => driversFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId, carType: carType as "all" | "company" | "rental", timeZone } }),
   });
   const compare = useQuery({
-    queryKey: ["report", "compare", range.from, range.to, serviceId],
+    queryKey: ["report", "compare", range.from, range.to, serviceId, carType, timeZone],
     enabled: datesReady && (isAdmin || isViewer) && tab === "compare",
     staleTime: 5 * 60_000,
     refetchOnWindowFocus: false,
-    queryFn: () => compareFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId } }),
+    queryFn: () => compareFn({ data: { ...localRange(range), serviceId: serviceId === "all" ? null : serviceId, carType: carType as "all" | "company" | "rental", timeZone } }),
   });
 
   function applyRange() {
@@ -211,7 +214,7 @@ function ReportsPage() {
       </div>
 
 
-      {(
+      <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
           <label className="text-xs text-muted-foreground" htmlFor="car-report-service">نوع الخدمة</label>
           <Select value={serviceId} onValueChange={setServiceId}>
@@ -227,7 +230,20 @@ function ReportsPage() {
           </Select>
           {services.error && <p role="alert" className="text-sm text-destructive">تعذر تحميل أنواع الخدمة: {arabicError(services.error)}</p>}
         </div>
-      )}
+        <div className="space-y-1">
+          <label className="text-xs text-muted-foreground" htmlFor="report-car-type">النوع</label>
+          <Select value={carType} onValueChange={setCarType}>
+            <SelectTrigger id="report-car-type" className="w-full sm:w-40" aria-label="النوع">
+              <SelectValue placeholder="الكل" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">الكل (شركة وإيجار)</SelectItem>
+              <SelectItem value="company">شركة</SelectItem>
+              <SelectItem value="rental">إيجار</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
@@ -256,6 +272,7 @@ function ReportsPage() {
                       "النوع": r.car_type === "rental" ? "إيجار" : "شركة",
                       "نوع الخدمة": r.service_names ?? "",
                       "المحافظة": r.governorates ?? "",
+                      "عدد الأيام": r.days_count ?? 0,
                       "عدد الرحلات": r.trips_count,
                       "أول العداد": Math.round(r.min_start ?? 0),
                       "آخر العداد": Math.round(r.max_end ?? 0),
@@ -283,6 +300,7 @@ function ReportsPage() {
                         <th className="p-2">النوع</th>
                         <th className="p-2">نوع الخدمة</th>
                         <th className="p-2">المحافظة</th>
+                        <th className="p-2">الأيام</th>
                         <th className="p-2">الرحلات</th>
                         <th className="p-2">أول العداد</th>
                         <th className="p-2">آخر العداد</th>
@@ -299,6 +317,7 @@ function ReportsPage() {
                           <td className="p-2">{r.car_type === "rental" ? "إيجار" : "شركة"}</td>
                           <td className="p-2">{r.service_names || "-"}</td>
                           <td className="p-2">{r.governorates ?? "-"}</td>
+                          <td className="p-2">{r.days_count ?? 0}</td>
                           <td className="p-2">{r.trips_count}</td>
                           <td className="p-2">{r.trips_count > 0 ? fmt(r.min_start) : "-"}</td>
                           <td className="p-2">{r.trips_count > 0 ? fmt(r.max_end) : "-"}</td>
@@ -307,7 +326,7 @@ function ReportsPage() {
                         </tr>
                       ))}
                       {carsFiltered.length === 0 && (
-                        <tr><td colSpan={11} className="text-center p-4 text-muted-foreground">لا توجد بيانات</td></tr>
+                        <tr><td colSpan={12} className="text-center p-4 text-muted-foreground">لا توجد بيانات</td></tr>
                       )}
 
                     </tbody>

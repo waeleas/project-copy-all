@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { comparisonOdometers } from "@/lib/comparison-odometer";
 import { carReportServices } from "@/lib/car-report-services";
 import { blockedCarPlates } from "@/lib/car-report-blocked";
+import { carWorkDays, filterTripsByCarType, localDayKeyFor, normalizeCarType, parseCarTypeFilter, type CarTypeFilter } from "@/lib/report-car-filters";
 
 async function ensureAdminOrViewer(supabase: any, userId: string) {
   const { data } = await supabase
@@ -34,13 +35,15 @@ type TripRow = {
   service_type?: { name: string } | null;
 };
 
-export type ReportRange = { from?: string | null; to?: string | null; serviceId?: string | null };
+export type ReportRange = { from?: string | null; to?: string | null; serviceId?: string | null; carType?: CarTypeFilter | null; timeZone?: string | null };
 
 function parseRange(input: any): ReportRange {
   const from = input?.from ? String(input.from) : null;
   const to = input?.to ? String(input.to) : null;
   const serviceId = input?.serviceId ? String(input.serviceId) : null;
-  return { from, to, serviceId };
+  const carType = parseCarTypeFilter(input?.carType);
+  const timeZone = input?.timeZone ? String(input.timeZone).slice(0, 64) : null;
+  return { from, to, serviceId, carType, timeZone };
 }
 
 async function fetchAllCompletedTrips(supabase: any, range: ReportRange): Promise<TripRow[]> {
@@ -73,9 +76,11 @@ export const getCarKmReport = createServerFn({ method: "GET" })
   .inputValidator((input: ReportRange) => parseRange(input))
   .handler(async ({ context, data }) => {
     await ensureAdminOrViewer(context.supabase, context.userId);
-    const trips = await fetchAllCompletedTrips(context.supabase, data);
-    const services = carReportServices(trips);
     const { data: carsData } = await context.supabase.from("cars").select("plate, code, description, type, blocked");
+    const carType = data.carType ?? "all";
+    const trips = filterTripsByCarType(await fetchAllCompletedTrips(context.supabase, data), carsData ?? [], carType);
+    const services = carReportServices(trips);
+    const workDays = carWorkDays(trips, data.timeZone);
     const carByPlate = new Map<string, any>();
     (carsData ?? []).forEach((c: any) => carByPlate.set(String(c.plate ?? "").trim(), c));
     const blockedPlates = blockedCarPlates(carsData ?? []);
@@ -138,6 +143,7 @@ export const getCarKmReport = createServerFn({ method: "GET" })
     for (const c of data.serviceId ? [] : carsData ?? []) {
       const plate = String(c.plate ?? "").trim();
       if (!plate || map.has(plate) || blockedPlates.has(plate)) continue;
+      if (carType !== "all" && normalizeCarType(c.type) !== carType) continue;
       map.set(plate, {
         car_plate: plate,
         car_code: c.code ?? null,
@@ -157,6 +163,7 @@ export const getCarKmReport = createServerFn({ method: "GET" })
       .map((r) => ({
         ...r,
         service_names: services.get(r.car_plate) ?? "",
+        days_count: workDays.get(r.car_plate) ?? 0,
         min_start: r.min_start === Number.POSITIVE_INFINITY ? 0 : r.min_start,
         span_km: r.max_end - (r.min_start === Number.POSITIVE_INFINITY ? 0 : r.min_start),
         governorates: Array.from(r.governorates).join("، "),
@@ -170,7 +177,9 @@ export const getDriverKmReport = createServerFn({ method: "GET" })
   .inputValidator((input: ReportRange) => parseRange(input))
   .handler(async ({ context, data }) => {
     await ensureAdminOrViewer(context.supabase, context.userId);
-    const trips = await fetchAllCompletedTrips(context.supabase, data);
+    const { data: carTypes } = await context.supabase.from("cars").select("plate, type");
+    const trips = filterTripsByCarType(await fetchAllCompletedTrips(context.supabase, data), carTypes ?? [], data.carType ?? "all");
+    const dayKeyOf = localDayKeyFor(data.timeZone);
 
     // عدد المسارات الإضافية لكل رحلة (على دفعات لتجنب حدود الاستعلام)
     const tripIds = trips.map((t) => t.id).filter(Boolean);
@@ -271,7 +280,7 @@ export const getDriverKmReport = createServerFn({ method: "GET" })
       const end = Number(t.end_odometer ?? 0);
       const dist = end > start ? end - start : 0;
       const key = `${name}::${sap ?? ""}`;
-      const dayKey = t.start_at ? t.start_at.slice(0, 10) : null;
+      const dayKey = dayKeyOf(t.start_at);
       const segCount = segmentCounts.get(t.id) ?? 0;
       const serviceName = t.service_type?.name?.trim() || "غير محدد";
       const prev = map.get(key);
@@ -310,11 +319,11 @@ export const getCarDriverComparisonReport = createServerFn({ method: "GET" })
   .inputValidator((input: ReportRange) => parseRange(input))
   .handler(async ({ context, data }) => {
     await ensureAdminOrViewer(context.supabase, context.userId);
-    const trips = await fetchAllCompletedTrips(context.supabase, data);
+    const { data: carsData } = await context.supabase.from("cars").select("plate, code, description, type");
+    const trips = filterTripsByCarType(await fetchAllCompletedTrips(context.supabase, data), carsData ?? [], data.carType ?? "all");
     const odometers = comparisonOdometers(trips, data);
     const services = carReportServices(trips);
 
-    const { data: carsData } = await context.supabase.from("cars").select("plate, code, description, type");
     const carByPlate = new Map<string, any>();
     (carsData ?? []).forEach((c: any) => carByPlate.set(String(c.plate ?? "").trim(), c));
 

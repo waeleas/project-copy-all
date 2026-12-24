@@ -1,0 +1,1 @@
+ALTER TABLE public.trips ADD COLUMN trip_direction text CHECK (trip_direction IN ('attendance','departure'));

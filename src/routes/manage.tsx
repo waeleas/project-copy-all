@@ -1,5 +1,6 @@
 import { loadAllTripPages } from "@/lib/trip-list-loading";
 import { arabicError } from "@/lib/errors";
+import { handheldConflictSummary, splitHandheldConflicts } from "@/lib/car-import";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -891,7 +892,8 @@ function CarsManager() {
     if (!payload.length) return toast.error("لا توجد صفوف صالحة");
 
     // تحديث الموجود (بالمطابقة على رقم اللوحة أو الكود) وإضافة الجديد فقط
-    const { data: existing } = await supabase.from("cars" as any).select("id, plate, code");
+    const { data: existing, error: existingError } = await supabase.from("cars" as any).select("id, plate, code, handheld_code");
+    if (existingError) return toast.error(arabicError(existingError));
     const byPlate = new Map<string, string>();
     const byCode = new Map<string, string>();
     ((existing as any[]) ?? []).forEach((c: any) => {
@@ -899,13 +901,21 @@ function CarsManager() {
       if (c.code) byCode.set(String(c.code).trim().toLowerCase(), c.id);
     });
 
+    // كود الهاند هيلد لا يتكرر: الصف المكرر يُتخطى ويُذكر بدل إفشال الرفع كله
+    const { accepted, conflicts } = splitHandheldConflicts(
+      payload.map((p) => ({
+        row: p,
+        existingId:
+          byPlate.get(String(p.plate ?? "").trim().toLowerCase()) ??
+          (p.code ? byCode.get(String(p.code).trim().toLowerCase()) : undefined),
+      })),
+      ((existing as any[]) ?? []) as any,
+    );
+
     let updated = 0;
     const toInsert: any[] = [];
     let firstError: any = null;
-    for (const p of payload) {
-      const id =
-        byPlate.get(String(p.plate ?? "").trim().toLowerCase()) ??
-        (p.code ? byCode.get(String(p.code).trim().toLowerCase()) : undefined);
+    for (const { row: p, existingId: id } of accepted) {
       if (id) {
         const { error } = await supabase.from("cars" as any).update(p).eq("id", id);
         if (error) { firstError = error; break; }
@@ -914,15 +924,20 @@ function CarsManager() {
         toInsert.push(p);
       }
     }
+    let inserted = 0;
     if (!firstError && toInsert.length) {
       for (let i = 0; i < toInsert.length; i += 200) {
-        const { error } = await supabase.from("cars" as any).insert(toInsert.slice(i, i + 200));
+        const chunk = toInsert.slice(i, i + 200);
+        const { error } = await supabase.from("cars" as any).insert(chunk);
         if (error) { firstError = error; break; }
+        inserted += chunk.length;
       }
     }
     qc.invalidateQueries({ queryKey: ["cars"] });
-    if (firstError) return toast.error(arabicError(firstError));
-    toast.success(`تم تحديث ${updated} وإضافة ${toInsert.length}`);
+    const skipped = handheldConflictSummary(conflicts);
+    if (firstError) return toast.error(`${arabicError(firstError)}\nتم قبل التوقف: تحديث ${updated} وإضافة ${inserted}`, { duration: 10000, style: { whiteSpace: "pre-line" } as any });
+    if (skipped) toast.warning(`تم تحديث ${updated} وإضافة ${inserted}\n${skipped}`, { duration: 15000, style: { whiteSpace: "pre-line" } as any });
+    else toast.success(`تم تحديث ${updated} وإضافة ${inserted}`);
   }
 
   const filtered = (data ?? []).filter((c: any) => {

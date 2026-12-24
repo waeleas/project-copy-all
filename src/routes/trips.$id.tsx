@@ -1,5 +1,6 @@
 import { loadAllTripPages } from "@/lib/trip-list-loading";
 import { arabicError } from "@/lib/errors";
+import { requiresTripDirection, TRIP_DIRECTIONS, tripDirectionLabel } from "@/lib/trip-direction";
 import { exceedsTripDistanceLimit } from "@/lib/trip-distance";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -258,6 +259,7 @@ function TripDetail() {
         <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
           {trip.car_type === "rental" && <Info icon={Building2} label="المكتب" value={trip.office?.name} />}
           <Info icon={Wrench} label="نوع الخدمة" value={trip.service_type?.name} />
+          {trip.trip_direction && <Info icon={Clock} label="نوع الرحلة" value={tripDirectionLabel(trip.trip_direction)} />}
           {!(trip.car_type === "rental" && trip.service_type?.name === "نقل عاملين") && <Info icon={User} label="المدير المسؤول" value={trip.manager?.name} />}
           <Info icon={User} label="متلقي الخدمة أو فنى" value={trip.technician ? `${trip.technician.name} — ${trip.technician.sap_number}` : null} />
           <Info icon={User} label="السائق" value={trip.driver ? `${trip.driver.name} — ${trip.driver.sap_number}` : (trip.driver_name ? `${trip.driver_name}${trip.driver_sap ? ` — ${trip.driver_sap}` : ""}` : (trip.driver_name_rental ?? null))} />
@@ -495,6 +497,7 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
     car_plate: trip.car_plate ?? "",
     car_description: trip.car_description ?? "",
     handheld_code: trip.handheld_code ?? "",
+    trip_direction: trip.trip_direction ?? "",
     route_start: trip.route_start ?? "",
     start_odometer: String(trip.start_odometer ?? ""),
     end_odometer: trip.end_odometer != null ? String(trip.end_odometer) : "",
@@ -529,6 +532,8 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
     if (form.car_type === "rental" && !form.office_id) return toast.error("المكتب مطلوب لسيارات الإيجار");
     if (form.route_start.trim().length > 40) return toast.error("يجب ألا يزيد وصف خط السير عن 40 حرف");
     if (!form.governorate_id) return toast.error("المحافظة مطلوبة");
+    const needsDirection = requiresTripDirection(form.car_type, services.data?.find((s) => s.id === form.service_type_id)?.name);
+    if (needsDirection && !form.trip_direction) return toast.error("اختر نوع الرحلة: حضور أو انصراف");
 
     setSaving(true);
     try {
@@ -546,6 +551,7 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
         car_plate: form.car_plate || null,
         car_description: form.car_description.trim() || null,
         handheld_code: form.car_type === "rental" ? (form.handheld_code || null) : null,
+        trip_direction: needsDirection ? form.trip_direction : null,
         route_start: form.route_start,
         start_odometer: startVal,
         notes: form.notes || null,
@@ -634,6 +640,18 @@ function EditTripDialog({ trip, isAdmin, open, onClose, onSaved }: { trip: any; 
                 </SelectContent>
               </Select>
             </Field>
+
+            {requiresTripDirection(form.car_type, services.data?.find((s) => s.id === form.service_type_id)?.name) && (
+              <Field label="نوع الرحلة (حضور أو انصراف)">
+                <div className="grid grid-cols-2 gap-2">
+                  {TRIP_DIRECTIONS.map((d) => (
+                    <Button key={d.value} type="button" aria-pressed={form.trip_direction === d.value} variant={form.trip_direction === d.value ? "default" : "outline"} onClick={() => set("trip_direction", d.value)}>
+                      {d.label}
+                    </Button>
+                  ))}
+                </div>
+              </Field>
+            )}
 
             <div className="space-y-3 sm:col-span-2">
               {services.data?.find((s) => s.id === form.service_type_id)?.name !== "نقل عاملين" && (

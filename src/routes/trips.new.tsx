@@ -3,6 +3,7 @@ import { getLastClosedTripPhoto } from "@/lib/last-photo.functions";
 import { canReuseStartPhoto } from "@/lib/automatic-start-photo";
 import { autoManagerForTechnician } from "@/lib/technician-manager";
 import { arabicError } from "@/lib/errors";
+import { requiresTripDirection, TRIP_DIRECTIONS } from "@/lib/trip-direction";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState, useRef, useEffect, type FormEvent } from "react";
 import { openPhotoPicker } from "@/lib/photo-picker";
@@ -132,6 +133,7 @@ function NewTrip() {
     office_id: "", manager_id: "", technician_id: "", driver_id: "", driver_name_rental: "", service_type_id: "", governorate_id: "",
     route_start: "", start_odometer: "", car_code: "", car_plate: "",
     handheld_code: "",
+    trip_direction: "",
   });
 
   const selectedTech = technicians.data?.find((t) => t.id === form.technician_id);
@@ -337,6 +339,8 @@ function NewTrip() {
     if (form.car_type === "rental" && !form.office_id) addMiss("office_id", "المكتب");
     if (!form.service_type_id) addMiss("service_type_id", "نوع الخدمة");
     if (!form.governorate_id) addMiss("governorate_id", "المحافظة");
+    const needsDirection = requiresTripDirection(form.car_type, selectedService?.name);
+    if (needsDirection && !form.trip_direction) addMiss("trip_direction", "نوع الرحلة (حضور أو انصراف)");
     if (needsManager && managerIsNone) addMiss("manager_id", "المدير المسؤول");
     if (!isWorkerTransport && !form.technician_id && form.technician_id !== "__none__") addMiss("technician_id", "متلقي الخدمة أو الفني");
     if (!managerIsNone && !hasTechnician) addMiss("technician_id", "متلقي الخدمة أو الفني (إلزامي عند اختيار مدير مسؤول)");
@@ -482,6 +486,7 @@ function NewTrip() {
           return car?.description ?? null;
         })(),
         handheld_code: form.car_type === "rental" ? (form.handheld_code || null) : null,
+        trip_direction: needsDirection ? form.trip_direction : null,
       } as any).select().single();
       if (error) throw error;
       toast.success("تم بدء الرحلة");
@@ -605,6 +610,17 @@ function NewTrip() {
           <Field label="نوع الخدمة" invalid={errors.service_type_id}>
             <LookupSelect items={services.data} value={form.service_type_id} onChange={(v) => set("service_type_id", v)} placeholder="اختر النوع" />
           </Field>
+          {requiresTripDirection(form.car_type, services.data?.find((s) => s.id === form.service_type_id)?.name) && (
+            <Field label="نوع الرحلة (مطلوب)" invalid={errors.trip_direction}>
+              <div className="grid grid-cols-2 gap-3">
+                {TRIP_DIRECTIONS.map((d) => (
+                  <Button key={d.value} type="button" aria-pressed={form.trip_direction === d.value} variant={form.trip_direction === d.value ? "default" : "outline"} onClick={() => set("trip_direction", d.value)}>
+                    {d.label}
+                  </Button>
+                ))}
+              </div>
+            </Field>
+          )}
           <Field label="المحافظة (مطلوب)" invalid={errors.governorate_id}>
             <LookupSelect items={governorates.data} value={form.governorate_id} onChange={(v) => set("governorate_id", v)} placeholder="اختر المحافظة" />
           </Field>

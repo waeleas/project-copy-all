@@ -21,6 +21,7 @@ export type Database = {
           trip_creation_enabled: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           rental_cars_visible?: boolean
@@ -51,6 +52,7 @@ export type Database = {
           route_description: string | null
           type: string
         }
+        ComputedFields: never
         Insert: {
           acty_type?: string | null
           blocked?: boolean
@@ -100,6 +102,7 @@ export type Database = {
           role: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           content?: string
           created_at?: string
@@ -126,6 +129,7 @@ export type Database = {
           sap_number: string | null
           type: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -149,6 +153,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           code?: string | null
           created_at?: string
@@ -171,6 +176,7 @@ export type Database = {
           name: string
           sap_number: string | null
         }
+        ComputedFields: never
         Insert: {
           cost_center?: string | null
           created_at?: string
@@ -194,6 +200,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           code?: string | null
           created_at?: string
@@ -220,6 +227,7 @@ export type Database = {
           user_id: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name?: string | null
@@ -251,6 +259,7 @@ export type Database = {
           name: string
           pmact_type: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -272,6 +281,7 @@ export type Database = {
           manager_id: string
           technician_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -308,6 +318,7 @@ export type Database = {
           name: string
           sap_number: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -335,6 +346,7 @@ export type Database = {
           trip_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -408,9 +420,11 @@ export type Database = {
           start_photo_url: string
           status: string
           technician_id: string | null
+          trip_direction: string | null
           trip_no: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           car_code?: string | null
           car_description?: string | null
@@ -449,6 +463,7 @@ export type Database = {
           start_photo_url: string
           status?: string
           technician_id?: string | null
+          trip_direction?: string | null
           trip_no?: number
           updated_at?: string
         }
@@ -490,6 +505,7 @@ export type Database = {
           start_photo_url?: string
           status?: string
           technician_id?: string | null
+          trip_direction?: string | null
           trip_no?: number
           updated_at?: string
         }
@@ -555,6 +571,7 @@ export type Database = {
           sender_id: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -582,6 +599,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string

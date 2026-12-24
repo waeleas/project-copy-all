@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countTripsByService, filterTripsByService } from "../src/lib/trip-service-filters";
+import { countTripsByService, filterTripsByService, toggleServiceFilter } from "../src/lib/trip-service-filters";
 
 describe("managed service filters", () => {
   const trips = [
@@ -18,5 +18,12 @@ describe("managed service filters", () => {
     const rows = Array.from({ length: 121 }, () => ({ service_type_id: "office" }));
     expect(countTripsByService([...rows, ...trips])).toEqual({ office: 123, hours: 1, "new-service": 1 });
     expect(filterTripsByService(trips, "empty-service")).toEqual([]);
+  });
+  test("two or more services can be selected together", () => {
+    expect(filterTripsByService(trips, ["office", "hours"]).map(t => t.id)).toEqual([1, 2, 3]);
+    expect(filterTripsByService(trips, [])).toEqual(trips);
+    expect(toggleServiceFilter([], "office")).toEqual(["office"]);
+    expect(toggleServiceFilter(["office"], "hours")).toEqual(["office", "hours"]);
+    expect(toggleServiceFilter(["office", "hours"], "office")).toEqual(["hours"]);
   });
 });

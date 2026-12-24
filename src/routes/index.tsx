@@ -17,7 +17,8 @@ import { SapOrdersImport } from "@/components/sap-orders-import";
 import { toast } from "sonner";
 import { arabicError } from "@/lib/errors";
 import { currentMonthRange, loadAllTripPages, tripDateBounds, tripPageRange, TRIP_PAGE_SIZE } from "@/lib/trip-list-loading";
-import { countTripsByService, filterTripsByService } from "@/lib/trip-service-filters";
+import { tripDirectionLabel } from "@/lib/trip-direction";
+import { countTripsByService, filterTripsByService, toggleServiceFilter } from "@/lib/trip-service-filters";
 import { additionalRouteReportDate, tripReportDate } from "@/lib/trip-report-date";
 
 export const Route = createFileRoute("/")({
@@ -50,7 +51,7 @@ function TripsList() {
     setDatesReady(true);
   }, []);
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "completed">("all");
-  const [serviceFilter, setServiceFilter] = useState<string>("all");
+  const [serviceFilter, setServiceFilter] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const PAGE_SIZE = TRIP_PAGE_SIZE;
 
@@ -64,7 +65,7 @@ function TripsList() {
           service_type:service_types(name, pmact_type)
         `;
   // البحث النصي وفلتر نوع الخدمة يحتاجان كل الطلبات؛ غير ذلك نحمّل الصفحة المعروضة فقط
-  const needsAll = !!tripNoQ.trim() || serviceFilter !== "all";
+  const needsAll = !!tripNoQ.trim() || serviceFilter.length > 0;
 
   const { data: serviceTypes = [], error: servicesError } = useQuery({
     queryKey: ["service_types"],
@@ -212,7 +213,7 @@ function TripsList() {
 
   function clearFilters() {
     const month = currentMonthRange();
-    setTripNoQ(""); setDateFrom(month.from); setDateTo(month.to); setStatusFilter("all"); setServiceFilter("all");
+    setTripNoQ(""); setDateFrom(month.from); setDateTo(month.to); setStatusFilter("all"); setServiceFilter([]);
   }
 
   // صيغة ثابتة DD/MM/YYYY — مبنية يدويًا حتى لا تتأثر بإعدادات الجهاز
@@ -296,6 +297,7 @@ function TripsList() {
         "مكتب المتابعة": t.follow_office?.name ?? "",
         "كود خط السير": t.route_code ?? "",
         "كود الجهاز": t.handheld_code ?? "",
+        "حضور / انصراف": tripDirectionLabel(t.trip_direction),
         "خط السير": t.route_start ?? "",
         "قراءة العداد (كم)": t.start_odometer,
 "تاريخ التسجيل": fmtDateShort(t.start_at),
@@ -502,7 +504,7 @@ function TripsList() {
 
 
 
-  const hasFilters = !!(tripNoQ || dateFrom || dateTo || statusFilter !== "all" || serviceFilter !== "all");
+  const hasFilters = !!(tripNoQ || dateFrom || dateTo || statusFilter !== "all" || serviceFilter.length > 0);
 
   return (
     <div className="space-y-4">
@@ -550,11 +552,11 @@ function TripsList() {
             </Button>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant={serviceFilter === "all" ? "default" : "outline"} onClick={() => setServiceFilter("all")}>
+            <Button size="sm" variant={serviceFilter.length === 0 ? "default" : "outline"} onClick={() => setServiceFilter([])}>
               كل الخدمات <Badge variant="secondary" className="ml-1">{isLoading ? "…" : allServicesCount ?? "…"}</Badge>
             </Button>
             {serviceTypes.map((service) => (
-              <Button key={service.id} size="sm" variant={serviceFilter === service.id ? "default" : "outline"} onClick={() => setServiceFilter(service.id)} className="h-auto min-h-8 max-w-full whitespace-normal text-start">
+              <Button key={service.id} size="sm" variant={serviceFilter.includes(service.id) ? "default" : "outline"} aria-pressed={serviceFilter.includes(service.id)} onClick={() => setServiceFilter((cur) => toggleServiceFilter(cur, service.id))} className="h-auto min-h-8 max-w-full whitespace-normal text-start">
                 {service.name} <Badge variant="secondary" className="ml-1 shrink-0">{needsAll && isLoading ? "…" : serviceCounts ? serviceCounts[service.id] ?? 0 : "…"}</Badge>
               </Button>
             ))}
